@@ -373,6 +373,15 @@ input[type="text"], input[type="password"] {
       <button class="btn btn-ghost" style="min-height:42px;padding:0 6px;font-size:12px;" data-warp="builder" type="button">조립 공방</button>
       <button class="btn btn-ghost" style="min-height:42px;padding:0 6px;font-size:12px;" data-warp="rank" type="button">랭킹·방</button>
     </div>
+
+    <div class="panel" style="padding:10px;">
+      <div class="panel-head" style="margin-bottom:6px;"><h2 class="panel-title">전체 채팅 (말풍선 6초 표시)</h2></div>
+      <div id="globalChatLog" style="max-height:110px;overflow-y:auto;display:grid;gap:4px;font-size:12px;margin-bottom:8px;padding:6px;border-radius:10px;background:#0a101b;"></div>
+      <div style="display:flex;gap:6px;">
+        <input type="text" id="globalChatInput" maxlength="80" placeholder="전체 메시지 입력..." style="flex:1;min-height:40px;font-size:13px;">
+        <button class="btn btn-cyan" id="btnSendChat" type="button" style="min-height:40px;padding:0 14px;font-size:13px;">전송</button>
+      </div>
+    </div>
   </section>
 
   <!-- BATTLE -->
@@ -1276,9 +1285,12 @@ input[type="text"], input[type="password"] {
     }
     if (courtPadHit) nearest = courtPadHit;
 
-    // Other Online Friends walking around in the 3D Plaza!
+    // Other Online Friends walking around in the 3D Plaza (+ overhead chat bubbles!)
+    const nowSec = Date.now() / 1000;
+    const recentChat = ((serverData && serverData.chat) || []).filter(c => nowSec - c.ts < 8);
     const friends = ((serverData && serverData.online) || []).filter(f => f.nick !== me.name);
     for (const fr of friends) {
+      const bubble = [...recentChat].reverse().find(c => c.nick === fr.nick);
       drawList.push({
         depth: Math.hypot(fr.x - camX, fr.z - camZ),
         fn: () => {
@@ -1291,6 +1303,15 @@ input[type="text"], input[type="password"] {
             hctx.font = `800 ${Math.max(12, Math.min(18, head.scale * 0.3))}px "Pretendard", sans-serif`;
             hctx.textAlign = "center"; hctx.fillStyle = "#ffd036";
             hctx.fillText(fr.nick, head.sx, head.sy - hr * 1.45);
+            if (bubble) {
+              hctx.font = `700 ${Math.max(12, Math.min(15, head.scale * 0.25))}px "Pretendard", sans-serif`;
+              const tw = Math.min(220, hctx.measureText(bubble.text).width + 18);
+              const by = head.sy - hr * 2.9;
+              hctx.fillStyle = "rgba(255,255,255,0.95)";
+              hctx.beginPath(); hctx.roundRect(head.sx - tw / 2, by - 14, tw, 26, 10); hctx.fill();
+              hctx.fillStyle = "#0a101b";
+              hctx.fillText(bubble.text, head.sx, by + 4);
+            }
           }
           const fp = project3D(fr.x + Math.cos(tNow * 2.5) * 1.15, 1.05, fr.z + Math.sin(tNow * 2.5) * 1.15, camX, camY, camZ, hub.yaw, cw, ch);
           if (fp) drawBey(hctx, fp.sx, fp.sy, Math.max(9, Math.min(22, fp.scale * 0.36)), fr.combo, tNow * 10, 0.4);
@@ -1938,7 +1959,27 @@ input[type="text"], input[type="password"] {
     }));
   }
 
-  function renderAll() { renderHeader(); renderOpps(); renderBuilder(); renderGachaSummary(); renderLaunchers(); renderRankView(); updateHud(); }
+  function renderGlobalChat() {
+    const el = document.getElementById("globalChatLog");
+    if (!el) return;
+    const list = (serverData && serverData.chat) || [];
+    el.innerHTML = list.length
+      ? list.map(c => `<div><strong style="color:var(--cyan);">${c.nick}:</strong> <span>${c.text.replace(/[<>&]/g, "")}</span></div>`).join("")
+      : `<div style="color:var(--muted);">아직 채팅이 없어요. 첫 인사를 남겨 보세요!</div>`;
+    el.scrollTop = el.scrollHeight;
+  }
+  async function sendGlobalChat() {
+    const inp = document.getElementById("globalChatInput");
+    const txt = (inp.value || "").trim();
+    if (!txt) return;
+    inp.value = "";
+    const r = await apiCall("api/chat", "POST", { nick: me.name, text: txt });
+    if (r.ok && r.data && r.data.data) { serverData = r.data.data; renderGlobalChat(); }
+  }
+  document.getElementById("btnSendChat").addEventListener("click", sendGlobalChat);
+  document.getElementById("globalChatInput").addEventListener("keydown", e => { if (e.key === "Enter") sendGlobalChat(); });
+
+  function renderAll() { renderHeader(); renderOpps(); renderBuilder(); renderGachaSummary(); renderLaunchers(); renderRankView(); renderGlobalChat(); updateHud(); }
   renderAll();
   syncServer();
   if (!sessionStorage.getItem("bey_auth_id")) openAuthGate();

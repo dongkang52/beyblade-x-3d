@@ -83,6 +83,16 @@ def init_db():
             )
             """
         )
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS chat (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nick TEXT NOT NULL,
+                text TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+            """
+        )
 
 
 init_db()
@@ -147,7 +157,10 @@ def snapshot_data():
         srow = db.execute("SELECT state_json, updated_at FROM spectate WHERE id = 1").fetchone()
         spectate = json.loads(srow["state_json"]) if (srow and srow["updated_at"] >= cutoff) else None
 
-    return {"ranking": ranking, "rooms": rooms, "logs": logs, "online": online, "spectate": spectate}
+        crows = db.execute("SELECT nick, text, created_at FROM chat ORDER BY id DESC LIMIT 15").fetchall()
+        chat = [{"nick": c["nick"], "text": c["text"], "ts": c["created_at"]} for c in reversed(crows)]
+
+    return {"ranking": ranking, "rooms": rooms, "logs": logs, "online": online, "spectate": spectate, "chat": chat}
 
 
 @app.get("/")
@@ -327,6 +340,18 @@ def post_spectate():
             (json.dumps(data), int(time.time())),
         )
     return jsonify(ok=True)
+
+
+@app.post("/api/chat")
+def post_chat():
+    data = request.get_json(silent=True) or {}
+    nick = str(data.get("nick", "")).strip()[:12]
+    text = str(data.get("text", "")).strip()[:80]
+    if not nick or not text:
+        return jsonify(ok=False), 400
+    with get_db() as db:
+        db.execute("INSERT INTO chat (nick, text, created_at) VALUES (?, ?, ?)", (nick, text, int(time.time())))
+    return jsonify(ok=True, data=snapshot_data())
 
 
 if __name__ == "__main__":
