@@ -450,7 +450,7 @@ input[type="text"], input[type="password"] {
           <button class="btn btn-cyan" id="btnPull1" type="button">스탠다드 팩 · 50C</button>
           <button class="btn btn-gold" id="btnPull3" type="button">풀세트 3연 팩 · 120C</button>
         </div>
-        <div style="font-size:11px;color:var(--muted);margin-top:10px;">확률: SSR 2.5% (골드 워크아웃!) · SR 9.5% · R 28% · N 60%</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:10px;">확률: SSR 1.0% (골드 워크아웃!) · SR 6.0% · R 23.0% · N 70.0%</div>
       </div>
       <div id="gachaResults" class="gacha-results"></div>
     </div>
@@ -949,10 +949,9 @@ input[type="text"], input[type="password"] {
   bindJoystick(document.getElementById("hubJoy"), document.getElementById("hubKnob"), hubJoyState);
 
   const hubCourts = [
-    { id: 1, name: "1번 경기장 (PVP)", x: -6.2, z: 0, col: "#00e5ff", isAi: false },
-    { id: 2, name: "2번 경기장 (PVP)", x: 0,    z: 0, col: "#ff5a1f", isAi: false },
-    { id: 3, name: "3번 경기장 (PVP)", x: 6.2,  z: 0, col: "#b87aff", isAi: false },
-    { id: 4, name: "AI 훈련 경기장",  x: 11.2, z: 5.5, col: "#37e088", isAi: true },
+    { id: 1, name: "1번 경기장 (PVP)", x: -6.4, z: 0, col: "#00e5ff", isAi: false },
+    { id: 2, name: "2번 경기장 (PVP)", x: 6.4,  z: 0, col: "#b87aff", isAi: false },
+    { id: 3, name: "AI 훈련 경기장",  x: 0,    z: 0, col: "#37e088", isAi: true },
   ];
   const hubZones = [
     { id: "shop", tab: "gacha", label: "카드팩 상점", btn: "카드팩 상점 들어가기", x: -8.0, z: -8.5, col: "#ffd036", top: "#ff8c00", h: 3.6, w: 3.6 },
@@ -1431,11 +1430,14 @@ input[type="text"], input[type="password"] {
       const push = Math.max(4.5, rel * 0.92);
       p1.vx -= nx * push * Math.max(0.25, Math.min(2, k1)); p1.vy -= ny * push * Math.max(0.25, Math.min(2, k1));
       p2.vx += nx * push * Math.max(0.25, Math.min(2, k2)); p2.vy += ny * push * Math.max(0.25, Math.min(2, k2));
-      // Balanced Patch: Guard ONLY reduces incoming damage by 55% (zero bonus reflect damage!) + cap per-hit damage!
-      const rawD2 = Math.min(22, Math.max(2, p1Pow * 0.18));
-      const rawD1 = Math.min(22, Math.max(2, p2Pow * 0.18));
+      // Balanced Patch + Type Advantage: Guard reduces incoming damage 55% + cap per-hit!
+      const m1 = typeMult(p1.st.type, p2.st.type);
+      const m2 = typeMult(p2.st.type, p1.st.type);
+      const rawD2 = Math.min(22, Math.max(2, p1Pow * 0.18 * m1));
+      const rawD1 = Math.min(22, Math.max(2, p2Pow * 0.18 * m2));
       const d2 = p2.guardTimer > 0 ? rawD2 * 0.45 : rawD2;
       const d1 = p1.guardTimer > 0 ? rawD1 * 0.45 : rawD1;
+      if (m1 > 1.05) game.floating.push({ x: p2.x, y: p2.y - 26, txt: "상성 +25%!", color: "#ffd036", life: 0.7 });
       p2.rpm = Math.max(0, p2.rpm - d2 * 0.52); p1.rpm = Math.max(0, p1.rpm - d1 * 0.52);
       p2.burst = Math.max(0, p2.burst - d2 * 0.85); p1.burst = Math.max(0, p1.burst - d1 * 0.85);
       spawnSparks((p1.x + p2.x) / 2, (p1.y + p2.y) / 2, "#ffd036", 16, 7); game.shake = Math.min(12, 4 + rel * 0.7);
@@ -1511,8 +1513,16 @@ input[type="text"], input[type="password"] {
 
   // ===== FIFA / FC Walkout Pack Opening =====
   let woQueue = [], woIdx = 0;
-  // Hardcore Realistic Gacha Rates: SSR 2.5% · SR 9.5% · R 28% · N 60%
-  function rollRarity() { const r = Math.random(); return r < 0.025 ? "SSR" : r < 0.12 ? "SR" : r < 0.40 ? "R" : "N"; }
+  // Ultra-Hard Gacha Rates: SSR 1.0% · SR 6.0% · R 23.0% · N 70.0%
+  function rollRarity() { const r = Math.random(); return r < 0.01 ? "SSR" : r < 0.07 ? "SR" : r < 0.30 ? "R" : "N"; }
+
+  // Rock-Paper-Scissors Type Advantage: Attack > Stamina > Defense > Attack
+  function typeMult(attType, defType) {
+    if (attType === "balance" || defType === "balance") return 1.0;
+    if ((attType === "attack" && defType === "stamina") || (attType === "stamina" && defType === "defense") || (attType === "defense" && defType === "attack")) return 1.25;
+    if ((attType === "stamina" && defType === "attack") || (attType === "defense" && defType === "stamina") || (attType === "attack" && defType === "defense")) return 0.82;
+    return 1.0;
+  }
   function pullOne(pool) {
     const rar = rollRarity(), cand = pool.filter(p => p.rarity === rar);
     const item = (cand.length ? cand : pool)[Math.floor(Math.random() * (cand.length ? cand : pool).length)];
