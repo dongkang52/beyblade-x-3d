@@ -976,7 +976,18 @@ input[type="text"], input[type="password"] {
   hubCanvas.addEventListener("pointercancel", () => { hub.dragging = false; });
 
   document.getElementById("hubEnterBtn").addEventListener("click", () => {
-    if (hub.nearZone) { playTone(560, 880, 0.14, "triangle", 0.09); switchTab(hub.nearZone.tab); }
+    if (!hub.nearZone) return;
+    if (hub.nearZone.tab) {
+      playTone(560, 880, 0.14, "triangle", 0.09);
+      switchTab(hub.nearZone.tab);
+    } else {
+      // Open PVP Waiting Lobby Modal (1/2)
+      document.getElementById("pvpLobbyTitle").textContent = hub.nearZone.label;
+      document.getElementById("pvpP1Name").textContent = me.name;
+      document.getElementById("pvpP2Name").textContent = "대기 중...";
+      document.getElementById("pvpP2State").textContent = "친구 입장 기다리는 중";
+      document.getElementById("pvpLobbyModal").classList.add("show");
+    }
   });
 
   function resizeHub() {
@@ -1430,11 +1441,11 @@ input[type="text"], input[type="password"] {
       const push = Math.max(4.5, rel * 0.92);
       p1.vx -= nx * push * Math.max(0.25, Math.min(2, k1)); p1.vy -= ny * push * Math.max(0.25, Math.min(2, k1));
       p2.vx += nx * push * Math.max(0.25, Math.min(2, k2)); p2.vy += ny * push * Math.max(0.25, Math.min(2, k2));
-      // Balanced Patch + Type Advantage: Guard reduces incoming damage 55% + cap per-hit!
+      // Balanced Patch + Type Advantage + Slight Normal Attack Buff (0.18 -> 0.22)
       const m1 = typeMult(p1.st.type, p2.st.type);
       const m2 = typeMult(p2.st.type, p1.st.type);
-      const rawD2 = Math.min(22, Math.max(2, p1Pow * 0.18 * m1));
-      const rawD1 = Math.min(22, Math.max(2, p2Pow * 0.18 * m2));
+      const rawD2 = Math.min(26, Math.max(2.5, p1Pow * 0.22 * m1));
+      const rawD1 = Math.min(26, Math.max(2.5, p2Pow * 0.22 * m2));
       const d2 = p2.guardTimer > 0 ? rawD2 * 0.45 : rawD2;
       const d1 = p1.guardTimer > 0 ? rawD1 * 0.45 : rawD1;
       if (m1 > 1.05) game.floating.push({ x: p2.x, y: p2.y - 26, txt: "상성 +25%!", color: "#ffd036", life: 0.7 });
@@ -1837,5 +1848,25 @@ input[type="text"], input[type="password"] {
   }, 1600);
 })();
 </script>
+<div class="modal-bg" id="pvpLobbyModal">
+  <div class="modal" style="text-align:center;">
+    <div style="font-family:'Do Hyeon',sans-serif;font-size:20px;color:var(--cyan);margin-bottom:8px;" id="pvpLobbyTitle">PVP 매칭 대기실 (1/2)</div>
+    <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:12px 0;">
+      <div style="padding:12px 8px;border-radius:12px;background:#0f1d33;border:1.5px solid var(--cyan);">
+        <div style="font-size:11px;color:var(--muted);">P1</div>
+        <div style="font-size:14px;font-weight:800;" id="pvpP1Name">나</div>
+        <div style="font-size:11px;color:var(--green);margin-top:4px;font-weight:800;">준비 완료 ✓</div>
+      </div>
+      <div style="font-family:'Black Han Sans',sans-serif;font-size:20px;color:var(--gold);">VS</div>
+      <div style="padding:12px 8px;border-radius:12px;background:#0f1d33;border:1.5px dashed var(--line);">
+        <div style="font-size:11px;color:var(--muted);">P2</div>
+        <div style="font-size:14px;font-weight:800;" id="pvpP2Name">대기 중...</div>
+        <div style="font-size:11px;color:var(--gold);margin-top:4px;" id="pvpP2State">친구 입장 기다리는 중</div>
+      </div>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">친구가 반대편 발판에 들어오면 자동으로 시작 버튼이 열려요!</div>
+    <button class="btn btn-ghost" style="width:100%;" onclick="document.getElementById('pvpLobbyModal').classList.remove('show')" type="button">대기실 나가기</button>
+  </div>
+</div>
 </body>
 </html>
