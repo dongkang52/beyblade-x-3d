@@ -806,6 +806,10 @@ input[type="text"], input[type="password"] {
     clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), 1900);
   }
   function switchTab(tab) {
+    if (currentTab === "battle" && tab !== "battle") {
+      apiCall("api/spectate/clear", "POST", {});
+      if (serverData) serverData.spectate = null;
+    }
     currentTab = tab;
     document.querySelectorAll(".nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
     document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + tab));
@@ -951,10 +955,10 @@ input[type="text"], input[type="password"] {
       knob.style.left = `${28 + dx}px`; knob.style.top = `${28 + dy}px`;
     }
     function end() { stateObj.x = 0; stateObj.y = 0; stateObj.active = false; knob.style.left = "28px"; knob.style.top = "28px"; }
-    el.addEventListener("pointerdown", e => { stateObj.active = true; el.setPointerCapture(e.pointerId); upd(e.clientX, e.clientY); });
-    el.addEventListener("pointermove", e => { if (stateObj.active) upd(e.clientX, e.clientY); });
-    el.addEventListener("pointerup", end);
-    el.addEventListener("pointercancel", end);
+    el.addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); if (typeof hub !== "undefined") hub.dragging = false; stateObj.active = true; el.setPointerCapture(e.pointerId); upd(e.clientX, e.clientY); });
+    el.addEventListener("pointermove", e => { if (!stateObj.active) return; e.stopPropagation(); e.preventDefault(); upd(e.clientX, e.clientY); });
+    el.addEventListener("pointerup", e => { e.stopPropagation(); end(); });
+    el.addEventListener("pointercancel", e => { e.stopPropagation(); end(); });
   }
 
   const keys = {};
@@ -1088,7 +1092,7 @@ input[type="text"], input[type="password"] {
     // TRUE 1ST-PERSON (FPS) CAMERA — eyes at player height!
     const camX = hub.px;
     const camZ = hub.pz;
-    const camY = 1.68 + Math.abs(Math.sin(hub.walkT)) * 0.08;
+    const camY = 1.68;
 
     // Sky gradient
     const sky = hctx.createLinearGradient(0, 0, 0, ch);
@@ -1399,6 +1403,8 @@ input[type="text"], input[type="password"] {
   function finishRound(winner, reason, pts) {
     if (game.phase !== "playing") return;
     game.phase = "roundEnd";
+    apiCall("api/spectate/clear", "POST", {});
+    if (serverData) serverData.spectate = null;
     if (winner === "me") game.meScore += pts; else game.oppScore += pts;
     updateHud();
     if (game.meScore >= 4 || game.oppScore >= 4) {

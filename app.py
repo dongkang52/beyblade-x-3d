@@ -155,7 +155,7 @@ def snapshot_data():
             for p in prows
         ]
         srow = db.execute("SELECT state_json, updated_at FROM spectate WHERE id = 1").fetchone()
-        spectate = json.loads(srow["state_json"]) if (srow and srow["updated_at"] >= cutoff) else None
+        spectate = json.loads(srow["state_json"]) if (srow and srow["updated_at"] >= int(time.time()) - 5) else None
 
         crows = db.execute("SELECT nick, text, created_at FROM chat ORDER BY id DESC LIMIT 15").fetchall()
         chat = [{"nick": c["nick"], "text": c["text"], "ts": c["created_at"]} for c in reversed(crows)]
@@ -339,6 +339,13 @@ def post_spectate():
             "INSERT OR REPLACE INTO spectate (id, state_json, updated_at) VALUES (1, ?, ?)",
             (json.dumps(data), int(time.time())),
         )
+    return jsonify(ok=True)
+
+
+@app.post("/api/spectate/clear")
+def clear_spectate():
+    with get_db() as db:
+        db.execute("DELETE FROM spectate WHERE id = 1")
     return jsonify(ok=True)
 
 
