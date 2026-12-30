@@ -1385,14 +1385,14 @@ input[type="text"], input[type="password"] {
       const opSt = calcStats({ blade: selectedOpp.blade, ratchet: selectedOpp.ratchet, bit: selectedOpp.bit });
       const bpDiff = opSt.bp - mySt.bp; // positive = opponent stronger!
       if (game.meScore >= 4) {
-        const reward = Math.max(15, Math.min(180, Math.round(60 + bpDiff * 0.85)));
+        const reward = Math.max(25, Math.min(220, Math.round(85 + bpDiff * 0.95)));
         me.wins += 1; me.coins += reward; savePlayer(me);
         const tag = bpDiff >= 25 ? "강적 격파 보너스!" : bpDiff <= -35 ? "양학 감소" : "기본 보상";
         const msg = `${me.name} 승리 vs ${selectedOpp.name} (${game.meScore}:${game.oppScore} · ${reason})`;
         pushLog(msg); apiCall("api/match/report", "POST", { msg, code: activeRoomCode, winner: me.name });
         showOverlay("VICTORY!", `${reason} · 최종 ${game.meScore}:${game.oppScore} · +${reward}C (${tag})`, "새 매치", "gold");
       } else {
-        const loseReward = Math.max(10, Math.min(40, Math.round(20 + Math.max(0, bpDiff) * 0.2)));
+        const loseReward = Math.max(15, Math.min(55, Math.round(30 + Math.max(0, bpDiff) * 0.25)));
         me.losses += 1; me.coins += loseReward; savePlayer(me);
         const msg = `${me.name} 패배 vs ${selectedOpp.name} (${game.meScore}:${game.oppScore} · ${reason})`;
         pushLog(msg); apiCall("api/match/report", "POST", { msg, code: activeRoomCode, winner: selectedOpp.name });
