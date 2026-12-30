@@ -455,6 +455,10 @@ input[type="text"], input[type="password"] {
       <div id="gachaResults" class="gacha-results"></div>
     </div>
     <div class="panel">
+      <div class="panel-head"><h2 class="panel-title">런처 상점 (코인 구매 · 장착)</h2></div>
+      <div id="launcherShop" style="display:grid;gap:8px;"></div>
+    </div>
+    <div class="panel">
       <div class="panel-head"><h2 class="panel-title">내 도감</h2><span class="badge b-N" id="ownedCount">0종</span></div>
       <div id="ownedSummary" style="font-size:13px;color:var(--muted);"></div>
     </div>
@@ -630,6 +634,7 @@ input[type="text"], input[type="password"] {
     { id: "b_rod",  name: "위자드 로드", rarity: "SSR", type: "stamina", atk: 34, def: 48, sta: 74, dsh: 32, c1: "#f4ff66", c2: "#1bbd7e", core: "#ffffff", wings: 5, style: "ring" },
     { id: "b_cob",  name: "코발트 드레이크", rarity: "SSR", type: "attack", atk: 76, def: 34, sta: 28, dsh: 66, c1: "#2e8cff", c2: "#ff2a5f", core: "#e6f4ff", wings: 4, style: "sword" },
     { id: "b_wlf",  name: "실버 울프", rarity: "SSR", type: "stamina", atk: 42, def: 52, sta: 70, dsh: 42, c1: "#dce8f5", c2: "#4d82b8", core: "#00e5ff", wings: 6, style: "shield" },
+    { id: "b_drg",  name: "코발트 드래군 (L)", rarity: "SSR", type: "attack", atk: 78, def: 32, sta: 26, dsh: 68, c1: "#00a2ff", c2: "#00237d", core: "#ffea00", wings: 4, style: "sword", spin: "L" },
   ];
   const RATCHETS = [
     // N (3종 — 전부 스타팅!)
@@ -648,6 +653,7 @@ input[type="text"], input[type="password"] {
     { id: "r_960", name: "9-60", rarity: "SSR", teeth: 9, height: 60, atk: 12, def: 15, sta: 16, dsh: 12 },
     { id: "r_760", name: "7-60", rarity: "SSR", teeth: 7, height: 60, atk: 13, def: 16, sta: 14, dsh: 11 },
     { id: "r_980", name: "9-80", rarity: "SSR", teeth: 9, height: 80, atk: 10, def: 17, sta: 18, dsh: 10 },
+    { id: "r_260l", name: "2-60L (좌회전)", rarity: "SSR", teeth: 2, height: 60, atk: 15, def: 10, sta: 10, dsh: 16, spin: "L" },
   ];
   const BITS = [
     // N (4종 — 중 3종 스타팅 가능)
@@ -668,7 +674,16 @@ input[type="text"], input[type="password"] {
     // SSR (2종)
     { id: "t_p",  name: "P (포인트)", rarity: "SSR", type: "balance", atk: 18, def: 15, sta: 18, dsh: 20 },
     { id: "t_db", name: "DB (디스크볼)", rarity: "SSR", type: "stamina", atk: 6, def: 17, sta: 28, dsh: 10 },
+    { id: "t_cl", name: "C (사이클론·좌)", rarity: "SSR", type: "attack", atk: 24, def: 8, sta: 14, dsh: 28, spin: "L" },
   ];
+  const LAUNCHERS = [
+    { id: "l_std", name: "표준 와인더", cost: 0, spin: "R", mult: 1.0, desc: "기본 우회전 런처" },
+    { id: "l_str", name: "스트링 런처", cost: 250, spin: "R", mult: 1.10, desc: "초기 RPM/대시 +10%" },
+    { id: "l_gld", name: "골드 파워 런처", cost: 600, spin: "R", mult: 1.22, desc: "초기 RPM/대시 +22%" },
+    { id: "l_lft", name: "좌회전 전용 런처 (L)", cost: 450, spin: "L", mult: 1.16, desc: "코발트 드래군(좌회전) 필수!" },
+  ];
+  function getOwnedLaunchers() { try { return JSON.parse(localStorage.getItem("bey_launchers") || '["l_std"]'); } catch (_) { return ["l_std"]; } }
+  function getCurLauncher() { return localStorage.getItem("bey_cur_launcher") || "l_std"; }
   const ALL_PARTS = [...BLADES, ...RATCHETS, ...BITS];
   const byId = Object.fromEntries(ALL_PARTS.map(p => [p.id, p]));
   const TYPE_KO = { attack: "어택", defense: "디펜스", stamina: "스태미나", balance: "밸런스" };
@@ -986,7 +1001,7 @@ input[type="text"], input[type="password"] {
       document.getElementById("pvpP1Name").textContent = me.name;
       document.getElementById("pvpP2Name").textContent = "대기 중...";
       document.getElementById("pvpP2State").textContent = "친구 입장 기다리는 중";
-      document.getElementById("pvpLobbyModal").classList.add("show");
+      document.getElementById("pvpLobbyModal").style.display = "flex";
     }
   });
 
@@ -1366,16 +1381,22 @@ input[type="text"], input[type="password"] {
     if (winner === "me") game.meScore += pts; else game.oppScore += pts;
     updateHud();
     if (game.meScore >= 4 || game.oppScore >= 4) {
+      const mySt = calcStats(me.combo, me.owned);
+      const opSt = calcStats({ blade: selectedOpp.blade, ratchet: selectedOpp.ratchet, bit: selectedOpp.bit });
+      const bpDiff = opSt.bp - mySt.bp; // positive = opponent stronger!
       if (game.meScore >= 4) {
-        me.wins += 1; me.coins += 60; savePlayer(me);
+        const reward = Math.max(15, Math.min(180, Math.round(60 + bpDiff * 0.85)));
+        me.wins += 1; me.coins += reward; savePlayer(me);
+        const tag = bpDiff >= 25 ? "강적 격파 보너스!" : bpDiff <= -35 ? "양학 감소" : "기본 보상";
         const msg = `${me.name} 승리 vs ${selectedOpp.name} (${game.meScore}:${game.oppScore} · ${reason})`;
         pushLog(msg); apiCall("api/match/report", "POST", { msg, code: activeRoomCode, winner: me.name });
-        showOverlay("VICTORY!", `${reason} · 최종 ${game.meScore}:${game.oppScore} · +60C!`, "새 매치", "gold");
+        showOverlay("VICTORY!", `${reason} · 최종 ${game.meScore}:${game.oppScore} · +${reward}C (${tag})`, "새 매치", "gold");
       } else {
-        me.losses += 1; me.coins += 20; savePlayer(me);
+        const loseReward = Math.max(10, Math.min(40, Math.round(20 + Math.max(0, bpDiff) * 0.2)));
+        me.losses += 1; me.coins += loseReward; savePlayer(me);
         const msg = `${me.name} 패배 vs ${selectedOpp.name} (${game.meScore}:${game.oppScore} · ${reason})`;
         pushLog(msg); apiCall("api/match/report", "POST", { msg, code: activeRoomCode, winner: selectedOpp.name });
-        showOverlay("DEFEAT", `${reason} · 최종 ${game.meScore}:${game.oppScore} · +20C`, "리매치!", "red");
+        showOverlay("DEFEAT", `${reason} · 최종 ${game.meScore}:${game.oppScore} · +${loseReward}C`, "리매치!", "red");
       }
       renderHeader(); renderRankView();
     } else {
@@ -1383,6 +1404,12 @@ input[type="text"], input[type="password"] {
     }
   }
   document.getElementById("btnStartRound").addEventListener("click", async () => {
+    const isL = me.combo.blade === "b_drg" || me.combo.ratchet === "r_260l" || me.combo.bit === "t_cl";
+    if (isL) {
+      const fullL = me.combo.blade === "b_drg" && me.combo.ratchet === "r_260l" && me.combo.bit === "t_cl";
+      if (!fullL) { toast("좌회전 팽이는 전용 L-파츠 3종을 다 맞춰야 해요!"); return; }
+      if (getCurLauncher() !== "l_lft") { toast("상점에서 [좌회전 전용 런처 (L)]를 사서 장착해야 해요!"); return; }
+    }
     if (game.meScore >= 4 || game.oppScore >= 4) { game.meScore = 0; game.oppScore = 0; }
     resetRoundPositions(); updateHud(); game.phase = "countdown";
     for (const w of ["3", "2", "1", "GO!"]) {
@@ -1880,7 +1907,38 @@ input[type="text"], input[type="password"] {
     }
   });
 
-  function renderAll() { renderHeader(); renderOpps(); renderBuilder(); renderGachaSummary(); renderRankView(); updateHud(); }
+  function renderLaunchers() {
+    const el = document.getElementById("launcherShop");
+    if (!el) return;
+    const owned = getOwnedLaunchers();
+    const cur = getCurLauncher();
+    el.innerHTML = LAUNCHERS.map(l => {
+      const has = owned.includes(l.id);
+      const eq = cur === l.id;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid ${eq ? 'var(--cyan)' : 'var(--line)'};">
+        <div><div style="font-size:13px;font-weight:800;">${l.name} ${l.spin === 'L' ? '<span style="color:#00a2ff;">[L]</span>' : ''}</div><div style="font-size:11px;color:var(--muted);">${l.desc}</div></div>
+        <button type="button" class="btn ${eq ? 'btn-cyan' : 'btn-ghost'}" style="min-height:36px;padding:0 12px;font-size:12px;" data-lch="${l.id}">${eq ? '장착 중' : has ? '장착하기' : `${l.cost}C 구매`}</button>
+      </div>`;
+    }).join("");
+    el.querySelectorAll("[data-lch]").forEach(btn => btn.addEventListener("click", () => {
+      const id = btn.dataset.lch;
+      const l = LAUNCHERS.find(x => x.id === id);
+      const ow = getOwnedLaunchers();
+      if (ow.includes(id)) {
+        localStorage.setItem("bey_cur_launcher", id); toast(`${l.name} 장착 완료!`);
+      } else if (me.coins < l.cost) {
+        toast(`코인이 부족해요! (${l.cost}C 필요)`); return;
+      } else {
+        me.coins -= l.cost; ow.push(id);
+        localStorage.setItem("bey_launchers", JSON.stringify(ow));
+        localStorage.setItem("bey_cur_launcher", id);
+        savePlayer(me); renderHeader(); toast(`${l.name} 구매 + 장착 완료!`);
+      }
+      renderLaunchers();
+    }));
+  }
+
+  function renderAll() { renderHeader(); renderOpps(); renderBuilder(); renderGachaSummary(); renderLaunchers(); renderRankView(); updateHud(); }
   renderAll();
   syncServer();
   if (!sessionStorage.getItem("bey_auth_id")) openAuthGate();
@@ -1901,7 +1959,7 @@ input[type="text"], input[type="password"] {
   }, 1600);
 })();
 </script>
-<div class="modal-bg" id="pvpLobbyModal">
+<div class="modal-bg" id="pvpLobbyModal" style="display:none;">
   <div class="modal" style="text-align:center;">
     <div style="font-family:'Do Hyeon',sans-serif;font-size:20px;color:var(--cyan);margin-bottom:8px;" id="pvpLobbyTitle">PVP 매칭 대기실 (1/2)</div>
     <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:12px 0;">
@@ -1918,7 +1976,7 @@ input[type="text"], input[type="password"] {
       </div>
     </div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">친구가 반대편 발판에 들어오면 자동으로 시작 버튼이 열려요!</div>
-    <button class="btn btn-ghost" style="width:100%;" onclick="document.getElementById('pvpLobbyModal').classList.remove('show')" type="button">대기실 나가기</button>
+    <button class="btn btn-ghost" style="width:100%;" onclick="document.getElementById('pvpLobbyModal').style.display='none'" type="button">대기실 나가기</button>
   </div>
 </div>
 </body>
