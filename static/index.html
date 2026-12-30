@@ -949,16 +949,18 @@ input[type="text"], input[type="password"] {
   bindJoystick(document.getElementById("hubJoy"), document.getElementById("hubKnob"), hubJoyState);
 
   const hubCourts = [
-    { id: 1, name: "1번 경기장", x: -6.2, z: 0, col: "#00e5ff" },
-    { id: 2, name: "2번 경기장", x: 0,    z: 0, col: "#ff5a1f" },
-    { id: 3, name: "3번 경기장", x: 6.2,  z: 0, col: "#b87aff" },
+    { id: 1, name: "1번 경기장 (PVP)", x: -6.2, z: 0, col: "#00e5ff", isAi: false },
+    { id: 2, name: "2번 경기장 (PVP)", x: 0,    z: 0, col: "#ff5a1f", isAi: false },
+    { id: 3, name: "3번 경기장 (PVP)", x: 6.2,  z: 0, col: "#b87aff", isAi: false },
+    { id: 4, name: "AI 훈련 경기장",  x: 11.2, z: 5.5, col: "#37e088", isAi: true },
   ];
   const hubZones = [
     { id: "shop", tab: "gacha", label: "카드팩 상점", btn: "카드팩 상점 들어가기", x: -8.0, z: -8.5, col: "#ffd036", top: "#ff8c00", h: 3.6, w: 3.6 },
     { id: "workshop", tab: "builder", label: "조립 공방", btn: "조립 공방 들어가기", x: 0, z: -8.8, col: "#4ea5ff", top: "#1d3f8a", h: 3.2, w: 3.4 },
     { id: "rank", tab: "rank", label: "랭킹·온라인 방", btn: "랭킹·방 보드 열기", x: 8.0, z: -8.5, col: "#b87aff", top: "#5b21b6", h: 4.6, w: 3.2 },
   ];
-  const hub = { px: 0, pz: 8.5, yaw: 0, pitch: 0.08, nearZone: null, walkT: 0, dragging: false, lastX: 0, lastY: 0 };
+  // Start facing STRAIGHT toward the central 3 stadium courts (-Z direction!)
+  const hub = { px: 0, pz: 9.2, yaw: Math.PI, pitch: 0.06, nearZone: null, walkT: 0, dragging: false, lastX: 0, lastY: 0 };
 
   hubCanvas.addEventListener("pointerdown", e => { hub.dragging = true; hub.lastX = e.clientX; hub.lastY = e.clientY; hubCanvas.setPointerCapture(e.pointerId); });
   hubCanvas.addEventListener("pointermove", e => {
@@ -1122,20 +1124,67 @@ input[type="text"], input[type="password"] {
       }
     }));
 
-    // 3 Central LIVE 3D Battle Stadium Courts — each with P1 & P2 glowing pads!
+    // 3 Central PVP Courts (require 2 DIFFERENT players on P1 & P2!) + 1 Dedicated AI Court
     let courtPadHit = null;
+    const allOnline = ((serverData && serverData.online) || []);
     for (const ct of hubCourts) {
+      if (ct.isAi) {
+        const ax = ct.x, az = ct.z + 2.6;
+        const da = Math.hypot(hub.px - ax, hub.pz - az);
+        if (da < 1.6) courtPadHit = { tab: "battle", label: `${ct.name}`, btn: "AI 대전 시작하기!" };
+        drawList.push({
+          depth: Math.hypot(ct.x - camX, ct.z - camZ),
+          fn: () => {
+            const rings = [
+              { r: 2.0, y: 0.06, c: ct.col, lw: 3.5 },
+              { r: 1.75, y: 0.34, c: "#16503a", lw: 2.5 },
+            ];
+            for (const rg of rings) {
+              hctx.beginPath(); let st = false;
+              for (let i = 0; i <= 22; i++) {
+                const a = (i / 22) * Math.PI * 2;
+                const p = project3D(ct.x + Math.cos(a) * rg.r, rg.y, ct.z + Math.sin(a) * rg.r, camX, camY, camZ, hub.yaw, cw, ch);
+                if (p) { if (!st) { hctx.moveTo(p.sx, p.sy); st = true; } else hctx.lineTo(p.sx, p.sy); }
+              }
+              hctx.strokeStyle = rg.c; hctx.lineWidth = rg.lw; hctx.stroke();
+            }
+            hctx.beginPath(); let st = false;
+            for (let i = 0; i <= 16; i++) {
+              const a = (i / 16) * Math.PI * 2;
+              const p = project3D(ax + Math.cos(a) * 1.1, 0.07, az + Math.sin(a) * 1.1, camX, camY, camZ, hub.yaw, cw, ch);
+              if (p) { if (!st) { hctx.moveTo(p.sx, p.sy); st = true; } else hctx.lineTo(p.sx, p.sy); }
+            }
+            hctx.strokeStyle = da < 1.6 ? "#ffd036" : ct.col; hctx.lineWidth = da < 1.6 ? 5 : 3; hctx.stroke();
+            const lbl = project3D(ct.x, 1.5, ct.z, camX, camY, camZ, hub.yaw, cw, ch);
+            if (lbl) {
+              hctx.font = `800 ${Math.max(12, Math.min(20, lbl.scale * 0.32))}px "Do Hyeon",sans-serif`;
+              hctx.textAlign = "center"; hctx.fillStyle = ct.col;
+              hctx.fillText("AI 전용 경기장", lbl.sx, lbl.sy);
+            }
+          }
+        });
+        continue;
+      }
+
       const p1x = ct.x, p1z = ct.z + 3.05;
       const p2x = ct.x, p2z = ct.z - 3.05;
       const d1 = Math.hypot(hub.px - p1x, hub.pz - p1z);
       const d2 = Math.hypot(hub.px - p2x, hub.pz - p2z);
-      if (d1 < 1.35) courtPadHit = { tab: "battle", label: `${ct.name} · P1 구역`, btn: `${ct.name} P1 경기 시작!` };
-      else if (d2 < 1.35) courtPadHit = { tab: "battle", label: `${ct.name} · P2 구역`, btn: `${ct.name} P2 경기 시작!` };
+      const p1Other = allOnline.find(f => f.nick !== me.name && Math.hypot(f.x - p1x, f.z - p1z) < 1.45);
+      const p2Other = allOnline.find(f => f.nick !== me.name && Math.hypot(f.x - p2x, f.z - p2z) < 1.45);
+      if (d1 < 1.35) {
+        courtPadHit = p2Other
+          ? { tab: "battle", label: `${ct.name} (2/2 매칭!)`, btn: `${p2Other.nick}와 경기 시작!` }
+          : { tab: null, label: `${ct.name} · P1 대기 (1/2)`, btn: "반대편 P2 친구 대기 중..." };
+      } else if (d2 < 1.35) {
+        courtPadHit = p1Other
+          ? { tab: "battle", label: `${ct.name} (2/2 매칭!)`, btn: `${p1Other.nick}와 경기 시작!` }
+          : { tab: null, label: `${ct.name} · P2 대기 (1/2)`, btn: "반대편 P1 친구 대기 중..." };
+      }
 
       drawList.push({
         depth: Math.hypot(ct.x - camX, ct.z - camZ),
         fn: () => {
-          // Stadium Bowl rings
           const rings = [
             { r: 2.25, y: 0.06, c: ct.col, lw: 3.5 },
             { r: 2.02, y: 0.36, c: "#2b456e", lw: 2.5 },
@@ -1150,8 +1199,7 @@ input[type="text"], input[type="password"] {
             }
             hctx.strokeStyle = rg.c; hctx.lineWidth = rg.lw; hctx.stroke();
           }
-          // P1 & P2 Standing Entry Pads
-          for (const [px, pz, pLabel, active] of [[p1x, p1z, "P1", d1 < 1.35], [p2x, p2z, "P2", d2 < 1.35]]) {
+          for (const [px, pz, pLabel, active] of [[p1x, p1z, "P1", d1 < 1.35 || !!p1Other], [p2x, p2z, "P2", d2 < 1.35 || !!p2Other]]) {
             hctx.beginPath(); let st = false;
             for (let i = 0; i <= 16; i++) {
               const a = (i / 16) * Math.PI * 2;
@@ -1168,7 +1216,6 @@ input[type="text"], input[type="password"] {
               hctx.fillText(pLabel, pl.sx, pl.sy);
             }
           }
-          // Court spinning preview or LIVE spectated Beys (Court #2 hosts main LIVE stream)
           const sp = ct.id === 2 && serverData && serverData.spectate;
           if (sp && sp.p1 && sp.p2) {
             const b1 = project3D(ct.x + (sp.p1.x - 260) / 130, 0.3, ct.z + (sp.p1.y - 260) / 130, camX, camY, camZ, hub.yaw, cw, ch);
@@ -1268,16 +1315,16 @@ input[type="text"], input[type="password"] {
     let dx = p2.x - p1.x, dy = p2.y - p1.y;
     if (Math.hypot(battleJoy.x, battleJoy.y) > 0.25) { dx = battleJoy.x; dy = battleJoy.y; }
     const len = Math.hypot(dx, dy) || 1;
-    const boost = 11.5 + p1.st.dsh * 0.08;
+    const boost = 9.0 + p1.st.dsh * 0.05;
     p1.vx = (dx / len) * boost; p1.vy = (dy / len) * boost;
-    p1.dashTimer = 0.42; game.dashCd = Math.max(1.1, 2.2 - p1.st.dsh * 0.008);
+    p1.dashTimer = 0.38; game.dashCd = 5.5;
     spawnSparks(p1.x, p1.y, "#00e5ff", 14, 6); game.floating.push({ x: p1.x, y: p1.y - 32, txt: "X-DASH!", color: "#00e5ff", life: 1 });
     playTone(260, 980, 0.18, "sawtooth", 0.08);
   }
   function triggerGuard() {
     if (game.phase !== "playing" || game.guardCd > 0) return;
-    game.p1.guardTimer = 0.55; game.guardCd = 2.6;
-    game.floating.push({ x: game.p1.x, y: game.p1.y - 32, txt: "GUARD!", color: "#74f2ff", life: 1 });
+    game.p1.guardTimer = 2.4; game.guardCd = 8.5;
+    game.floating.push({ x: game.p1.x, y: game.p1.y - 32, txt: "피해 55% 감소!", color: "#74f2ff", life: 1 });
     playTone(520, 880, 0.12, "sine", 0.08);
   }
   document.getElementById("btnDash").addEventListener("click", triggerDash);
@@ -1334,7 +1381,7 @@ input[type="text"], input[type="password"] {
     document.getElementById("bstMe").style.width = `${Math.max(0, game.p1.burst)}%`; document.getElementById("bstOpp").style.width = `${Math.max(0, game.p2.burst)}%`;
     document.getElementById("cdDash").style.height = `${Math.min(100, (game.dashCd / 2.2) * 100)}%`;
     document.getElementById("btnDash").classList.toggle("cd", game.dashCd > 0);
-    document.getElementById("cdGuard").style.height = `${Math.min(100, (game.guardCd / 2.6) * 100)}%`;
+    document.getElementById("cdGuard").style.height = `${Math.min(100, (game.guardCd / 8.5) * 100)}%`;
     document.getElementById("btnGuard").classList.toggle("cd", game.guardCd > 0);
   }
 
@@ -1384,9 +1431,13 @@ input[type="text"], input[type="password"] {
       const push = Math.max(4.5, rel * 0.92);
       p1.vx -= nx * push * Math.max(0.25, Math.min(2, k1)); p1.vy -= ny * push * Math.max(0.25, Math.min(2, k1));
       p2.vx += nx * push * Math.max(0.25, Math.min(2, k2)); p2.vy += ny * push * Math.max(0.25, Math.min(2, k2));
-      const d2 = Math.max(2, p1Pow * 0.24 + (p1.guardTimer > 0 ? 12 : 0)), d1 = Math.max(2, p1.guardTimer > 0 ? 1 : p2Pow * 0.21);
-      p2.rpm = Math.max(0, p2.rpm - d2 * 0.55); p1.rpm = Math.max(0, p1.rpm - d1 * 0.55);
-      p2.burst = Math.max(0, p2.burst - d2 * 1.15); p1.burst = Math.max(0, p1.burst - d1 * 0.95);
+      // Balanced Patch: Guard ONLY reduces incoming damage by 55% (zero bonus reflect damage!) + cap per-hit damage!
+      const rawD2 = Math.min(22, Math.max(2, p1Pow * 0.18));
+      const rawD1 = Math.min(22, Math.max(2, p2Pow * 0.18));
+      const d2 = p2.guardTimer > 0 ? rawD2 * 0.45 : rawD2;
+      const d1 = p1.guardTimer > 0 ? rawD1 * 0.45 : rawD1;
+      p2.rpm = Math.max(0, p2.rpm - d2 * 0.52); p1.rpm = Math.max(0, p1.rpm - d1 * 0.52);
+      p2.burst = Math.max(0, p2.burst - d2 * 0.85); p1.burst = Math.max(0, p1.burst - d1 * 0.85);
       spawnSparks((p1.x + p2.x) / 2, (p1.y + p2.y) / 2, "#ffd036", 16, 7); game.shake = Math.min(12, 4 + rel * 0.7);
       if (p1.dashTimer > 0 || p2.dashTimer > 0 || p1.guardTimer > 0) game.hitstop = 0.04; playClash(Math.min(2, rel / 5));
       if (p2.burst <= 0) { spawnBurstPieces(p2); finishRound("me", "BURST FINISH!", 2); return; }
